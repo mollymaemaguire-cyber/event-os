@@ -1,0 +1,26 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <title>Event OS</title>
+</head>
+
+<body style="font-family: Arial; padding: 40px;">
+
+  <h2>Paste Invoice Email</h2>
+
+  <textarea id="emailInput" rows="6" cols="50" placeholder="Paste invoice email here..."></textarea>
+  <br><br>
+
+  <button onclick="generateInvoice()">Extract with AI</button>
+
+  <div id="output" style="margin-top: 20px; font-size: 18px;"></div>
+
+  <script>
+    function generateInvoice() {
+      document.getElementById("output").innerHTML =
+        "✅ Invoice Payment Record Created";
+    }
+  </script>
+
+</body>
+</html>

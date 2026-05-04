@@ -1,0 +1,332 @@
+{% extends "base.html" %}
+{% block title %}{{ event.name }} — Event OS{% endblock %}
+
+{% block content %}
+
+<!-- Header -->
+<div class="page-header">
+  <div class="page-header-row">
+    <div>
+      <p class="breadcrumb"><a href="/events/">Events</a> &nbsp;/&nbsp; {{ event.name }}</p>
+      <h1 class="page-title">{{ event.name }}</h1>
+      <p class="page-subtitle">{{ event.client_name }} &nbsp;·&nbsp; {{ event.event_date }}</p>
+      <div class="page-ornament">✦</div>
+    </div>
+    <div class="flex gap-8 items-center" style="padding-top:8px;flex-wrap:wrap">
+      <span class="badge badge-{{ event.status }}">{{ event.status }}</span>
+      <button class="btn btn-ghost btn-sm" onclick="showEditEvent()">Edit Details</button>
+      <form id="del-event-form" method="POST" action="/events/{{ event.id }}/delete" style="display:inline">
+        <button type="button" class="btn btn-danger btn-sm"
+          onclick="confirmDelete('del-event-form','Delete this entire event and all its data?')">Delete</button>
+      </form>
+    </div>
+  </div>
+</div>
+
+<!-- Financial Summary -->
+<div class="fin-grid">
+  <div class="fin-item">
+    <div class="label">Budget</div>
+    <div class="value">${{ "{:,.0f}".format(financials.budget) }}</div>
+  </div>
+  <div class="fin-item">
+    <div class="label">Total Owed</div>
+    <div class="value">${{ "{:,.0f}".format(financials.total_owed) }}</div>
+  </div>
+  <div class="fin-item">
+    <div class="label">Paid</div>
+    <div class="value good">${{ "{:,.0f}".format(financials.total_paid) }}</div>
+  </div>
+  <div class="fin-item">
+    <div class="label">Outstanding</div>
+    <div class="value {% if financials.outstanding > 0 %}bad{% else %}good{% endif %}">
+      ${{ "{:,.0f}".format(financials.outstanding) }}
+    </div>
+  </div>
+  <div class="fin-item">
+    <div class="label">Est. Profit</div>
+    <div class="value {% if financials.profit >= 0 %}good{% else %}bad{% endif %}">
+      ${{ "{:,.0f}".format(financials.profit) }}
+    </div>
+  </div>
+</div>
+
+<!-- AI Summary -->
+{% if ai_summary %}
+<div class="ai-summary">
+  <div class="ai-summary-header">
+    <span class="ai-badge">✦ AI Briefing</span>
+    <span class="ai-timestamp">Generated {{ ai_summary.generated_at[:16] }}</span>
+    <form method="POST" action="/ai/risk-summary/{{ event.id }}" style="margin-left:auto">
+      <button type="submit" class="btn btn-ai btn-xs">Regenerate</button>
+    </form>
+  </div>
+  <div class="ai-summary-content">{{ ai_summary.summary }}</div>
+</div>
+{% else %}
+<div class="card" style="margin-bottom:24px">
+  <div class="card-body" style="display:flex;align-items:center;justify-content:space-between;gap:20px">
+    <div>
+      <p style="font-family:var(--font-display);font-size:17px;font-style:italic;color:var(--text)">Generate an AI risk briefing</p>
+      <p class="text-xs text-muted" style="margin-top:4px">Analyzes payments, tasks, vendors and surfaces risks automatically</p>
+    </div>
+    <form method="POST" action="/ai/risk-summary/{{ event.id }}">
+      <button type="submit" class="btn btn-ai">✦ Generate Briefing</button>
+    </form>
+  </div>
+</div>
+{% endif %}
+
+<!-- Two-column: Vendors + Tasks -->
+<div style="display:grid;grid-template-columns:1fr 1fr;gap:24px;align-items:start">
+
+  <!-- Vendors -->
+  <div>
+    <div class="section-header">
+      <span class="section-title">Vendors</span>
+      <button class="btn btn-ghost btn-xs" onclick="showAddVendor({{ event.id }})">+ Add Vendor</button>
+    </div>
+
+    {% if vendors %}
+      {% for v in vendors %}
+      <div class="vendor-block">
+        <div class="vendor-block-header" onclick="toggleVendor({{ v.id }})">
+          <div>
+            <div class="vendor-name">{{ v.name }}</div>
+            <div class="vendor-meta">
+              {{ v.category }}
+              {% if v.contract and v.contract.ai_risk_level and v.contract.ai_risk_level != 'unknown' %}
+                &nbsp;·&nbsp;
+                <span class="risk-dot {{ v.contract.ai_risk_level }}"></span>
+                <span class="risk-{{ v.contract.ai_risk_level }} text-xs">{{ v.contract.ai_risk_level }} risk</span>
+              {% endif %}
+            </div>
+          </div>
+          <div class="flex gap-8 items-center">
+            {% set paid_count = namespace(n=0) %}
+            {% set total_count = namespace(n=0) %}
+            {% for p in v.payments %}
+              {% set total_count.n = total_count.n + 1 %}
+              {% if p.paid_status == 'paid' %}{% set paid_count.n = paid_count.n + 1 %}{% endif %}
+            {% endfor %}
+            {% if total_count.n > 0 %}
+              <span class="text-xs text-muted">{{ paid_count.n }}/{{ total_count.n }} paid</span>
+            {% endif %}
+            <span style="color:var(--text3);font-size:13px;transition:transform 0.2s" id="chevron-{{ v.id }}">▾</span>
+          </div>
+        </div>
+
+        <div class="vendor-block-body" id="vendor-body-{{ v.id }}">
+
+          <!-- Action buttons -->
+          <div class="flex gap-8 mb-16" style="flex-wrap:wrap">
+            <button class="btn btn-ghost btn-xs" onclick="showAddPayment({{ v.id }}, '{{ v.name|e }}')">+ Payment</button>
+            <button class="btn btn-ghost btn-xs" onclick="showAddContract({{ v.id }}, '{{ v.name|e }}')">
+              {% if v.contract %}Edit Contract{% else %}+ Contract{% endif %}
+            </button>
+            {% if v.contract %}
+              <form method="POST" action="/ai/analyze-contract/{{ v.contract.id }}" style="display:inline">
+                <button type="submit" class="btn btn-ai btn-xs">✦ Analyze</button>
+              </form>
+            {% endif %}
+            <button class="btn btn-ghost btn-xs" onclick="showEmailExtract({{ v.id }}, '{{ v.name|e }}')">📧 Extract Invoice</button>
+            <form id="del-vendor-{{ v.id }}" method="POST" action="/vendors/{{ v.id }}/delete" style="display:inline">
+              <button type="button" class="btn btn-danger btn-xs"
+                onclick="confirmDelete('del-vendor-{{ v.id }}','Remove {{ v.name|e }} from this event?')">Remove</button>
+            </form>
+          </div>
+
+          <!-- Contract panel -->
+          {% if v.contract %}
+          <div style="background:white;border:1px solid var(--parchment);border-radius:var(--radius);padding:14px 16px;margin-bottom:14px">
+            <div class="flex gap-8 items-center mb-8">
+              <span class="section-title">Contract</span>
+              {% if v.contract.ai_risk_summary %}
+              <button class="btn btn-ai btn-xs" onclick='showRiskDetail({{ v.contract.ai_risk_summary|tojson }})'>View Analysis</button>
+              {% endif %}
+            </div>
+            <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;font-size:12px;color:var(--text2)">
+              <div><span style="color:var(--text3);font-size:10px;letter-spacing:1px;text-transform:uppercase">Deposit due</span><br>{{ v.contract.deposit_due_date or '—' }}</div>
+              <div><span style="color:var(--text3);font-size:10px;letter-spacing:1px;text-transform:uppercase">Final due</span><br>{{ v.contract.final_payment_due or '—' }}</div>
+              <div><span style="color:var(--text3);font-size:10px;letter-spacing:1px;text-transform:uppercase">Value</span><br>${{ "{:,.2f}".format(v.contract.total_value or 0) }}</div>
+            </div>
+          </div>
+          {% endif %}
+
+          <!-- Payments table -->
+          {% if v.payments %}
+          <table class="table" style="background:white;border-radius:var(--radius);overflow:hidden">
+            <thead>
+              <tr>
+                <th>Amount</th>
+                <th>Due</th>
+                <th>Status</th>
+                <th></th>
+              </tr>
+            </thead>
+            <tbody>
+              {% for p in v.payments %}
+              <tr>
+                <td>
+                  <span style="font-family:var(--font-display);font-size:15px">
+                    ${{ "{:,.2f}".format(p.amount) }}
+                  </span>
+                </td>
+                <td>
+                  <span class="text-xs {% if p.paid_status == 'unpaid' and p.due_date < now %}risk-high{% endif %}">
+                    {{ p.due_date }}
+                    {% if p.paid_status == 'unpaid' and p.due_date < now %}
+                      <span style="font-size:9px;letter-spacing:1px"> OVERDUE</span>
+                    {% endif %}
+                  </span>
+                </td>
+                <td>
+                  {% if p.paid_status == 'paid' %}
+                    <span class="badge badge-confirmed">paid</span>
+                  {% else %}
+                    <span class="badge badge-warn">unpaid</span>
+                  {% endif %}
+                </td>
+                <td>
+                  <div class="flex gap-4">
+                    {% if p.paid_status == 'unpaid' %}
+                    <form method="POST" action="/payments/{{ p.id }}/mark-paid">
+                      <button type="submit" class="btn btn-ghost btn-xs">✓ Paid</button>
+                    </form>
+                    {% endif %}
+                    <form id="del-pay-{{ p.id }}" method="POST" action="/payments/{{ p.id }}/delete">
+                      <button type="button" class="btn btn-danger btn-xs"
+                        onclick="confirmDelete('del-pay-{{ p.id }}','Delete this payment record?')">×</button>
+                    </form>
+                  </div>
+                </td>
+              </tr>
+              {% endfor %}
+            </tbody>
+          </table>
+          {% else %}
+          <p class="text-xs text-muted" style="font-style:italic">No payments recorded yet.</p>
+          {% endif %}
+        </div>
+      </div>
+      {% endfor %}
+    {% else %}
+    <div class="card">
+      <div class="empty-state" style="padding:28px">
+        <p class="empty-state-text">No vendors added</p>
+      </div>
+    </div>
+    {% endif %}
+  </div>
+
+  <!-- Tasks -->
+  <div>
+    <div class="section-header">
+      <span class="section-title">Tasks</span>
+      <button class="btn btn-ghost btn-xs" onclick="showAddTask({{ event.id }})">+ Add Task</button>
+    </div>
+
+    <div class="card">
+      {% if tasks %}
+        {% for t in tasks %}
+        <div class="task-item">
+          <span class="priority-{{ t.priority }}" title="{{ t.priority }} priority" style="font-size:10px">●</span>
+          <div style="flex:1">
+            <div class="task-title {% if t.status == 'completed' %}done{% endif %}">{{ t.title }}</div>
+            <div class="task-meta">
+              {{ t.category }}{% if t.deadline %} · due {{ t.deadline }}{% endif %}
+            </div>
+          </div>
+          <div class="flex gap-4">
+            {% if t.status != 'completed' %}
+            <form method="POST" action="/tasks/{{ t.id }}/update-status">
+              <input type="hidden" name="status" value="completed">
+              <button type="submit" class="btn btn-ghost btn-xs" title="Mark complete">✓</button>
+            </form>
+            {% else %}
+            <form method="POST" action="/tasks/{{ t.id }}/update-status">
+              <input type="hidden" name="status" value="pending">
+              <button type="submit" class="btn btn-ghost btn-xs" title="Reopen">↩</button>
+            </form>
+            {% endif %}
+            <form id="del-task-{{ t.id }}" method="POST" action="/tasks/{{ t.id }}/delete">
+              <button type="button" class="btn btn-danger btn-xs"
+                onclick="confirmDelete('del-task-{{ t.id }}','Delete this task?')">×</button>
+            </form>
+          </div>
+        </div>
+        {% endfor %}
+      {% else %}
+        <div class="empty-state" style="padding:28px">
+          <p class="empty-state-text">No tasks yet</p>
+        </div>
+      {% endif %}
+    </div>
+
+    {% if event.notes %}
+    <div class="section-header mt-16">
+      <span class="section-title">Notes</span>
+    </div>
+    <div class="card">
+      <div class="card-body" style="color:var(--text2);font-size:13px;font-style:italic;font-family:var(--font-display);font-size:16px;line-height:1.8">
+        {{ event.notes }}
+      </div>
+    </div>
+    {% endif %}
+  </div>
+</div>
+
+<!-- Edit Event hidden template -->
+<template id="edit-event-tpl">
+  <form method="POST" action="/events/{{ event.id }}/update">
+    <div class="form-row">
+      <div class="form-group">
+        <label class="form-label">Event Name</label>
+        <input name="name" class="form-control" value="{{ event.name|e }}" required>
+      </div>
+      <div class="form-group">
+        <label class="form-label">Client Name</label>
+        <input name="client_name" class="form-control" value="{{ event.client_name|e }}" required>
+      </div>
+    </div>
+    <div class="form-row">
+      <div class="form-group">
+        <label class="form-label">Event Date</label>
+        <input name="event_date" type="date" class="form-control" value="{{ event.event_date }}" required>
+      </div>
+      <div class="form-group">
+        <label class="form-label">Budget ($)</label>
+        <input name="budget" type="number" step="0.01" class="form-control" value="{{ event.budget }}">
+      </div>
+    </div>
+    <div class="form-group">
+      <label class="form-label">Status</label>
+      <select name="status" class="form-control">
+        <option value="planning"  {% if event.status == 'planning'  %}selected{% endif %}>Planning</option>
+        <option value="confirmed" {% if event.status == 'confirmed' %}selected{% endif %}>Confirmed</option>
+        <option value="completed" {% if event.status == 'completed' %}selected{% endif %}>Completed</option>
+        <option value="cancelled" {% if event.status == 'cancelled' %}selected{% endif %}>Cancelled</option>
+      </select>
+    </div>
+    <div class="form-group">
+      <label class="form-label">Notes</label>
+      <textarea name="notes" class="form-control">{{ event.notes or '' }}</textarea>
+    </div>
+    <div class="form-actions">
+      <button type="submit" class="btn btn-primary">Save Changes</button>
+      <button type="button" class="btn btn-ghost" onclick="closeModal()">Cancel</button>
+    </div>
+  </form>
+</template>
+
+{% endblock %}
+
+{% block scripts %}
+<script>
+const NOW = "{{ now }}";
+function showEditEvent() {
+  const tpl = document.getElementById('edit-event-tpl');
+  openModal('Edit Event', tpl.innerHTML);
+}
+</script>
+{% endblock %}

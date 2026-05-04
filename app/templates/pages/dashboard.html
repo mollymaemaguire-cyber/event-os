@@ -1,0 +1,92 @@
+{% extends "base.html" %}
+{% block title %}Dashboard — Event OS{% endblock %}
+
+{% block content %}
+<div class="page-header">
+  <div class="page-header-row">
+    <div>
+      <p class="page-eyebrow">Overview</p>
+      <h1 class="page-title">Your Events</h1>
+      <p class="page-subtitle">{{ stats.total_events }} event{% if stats.total_events != 1 %}s{% endif %} in your portfolio</p>
+      <div class="page-ornament">✦</div>
+    </div>
+    <div style="padding-top: 8px;">
+      <button class="btn btn-primary" onclick="showAddEvent()">+ New Event</button>
+    </div>
+  </div>
+</div>
+
+<!-- Stats -->
+<div class="stats-row">
+  <div class="stat-card">
+    <div class="stat-label">Total Events</div>
+    <div class="stat-value">{{ stats.total_events }}</div>
+  </div>
+  <div class="stat-card">
+    <div class="stat-label">Active</div>
+    <div class="stat-value good">{{ stats.active_events }}</div>
+  </div>
+  <div class="stat-card">
+    <div class="stat-label">Outstanding</div>
+    <div class="stat-value {% if stats.total_outstanding > 0 %}warn{% endif %}">
+      ${{ "{:,.0f}".format(stats.total_outstanding) }}
+    </div>
+  </div>
+  <div class="stat-card">
+    <div class="stat-label">Overdue Payments</div>
+    <div class="stat-value {% if stats.total_overdue > 0 %}danger{% endif %}">
+      {{ stats.total_overdue }}
+    </div>
+  </div>
+</div>
+
+{% if stats.total_overdue > 0 %}
+<div class="alert alert-danger">
+  <span>⚠</span>
+  <span>You have <strong>{{ stats.total_overdue }} overdue payment(s)</strong> across your events. Please review each event to address them promptly.</span>
+</div>
+{% endif %}
+
+<!-- Events Grid -->
+{% if events %}
+<div class="events-grid">
+  {% for ev in events %}
+  <a href="/events/{{ ev.id }}" class="event-card">
+    <div class="event-card-top">
+      <div>
+        <div class="event-name">{{ ev.name }}</div>
+        <div class="event-client">{{ ev.client_name }}</div>
+      </div>
+      <span class="badge badge-{{ ev.status }}">{{ ev.status }}</span>
+    </div>
+
+    <div class="event-card-meta">
+      <span>{{ ev.event_date }}</span>
+      <span>${{ "{:,.0f}".format(ev.budget) }} budget</span>
+    </div>
+
+    <div class="event-card-footer">
+      {% if ev.overdue_count > 0 %}
+        <span class="badge badge-warn">{{ ev.overdue_count }} overdue</span>
+      {% endif %}
+      {% if ev.outstanding > 0 %}
+        <span class="text-xs text-muted">${{ "{:,.0f}".format(ev.outstanding) }} outstanding</span>
+      {% elif ev.total_owed > 0 %}
+        <span class="text-xs" style="color:var(--success)">All payments cleared</span>
+      {% endif %}
+      <span class="ml-auto text-xs" style="color:var(--gold); letter-spacing:1px;">VIEW →</span>
+    </div>
+  </a>
+  {% endfor %}
+</div>
+{% else %}
+<div style="background:white;border:1px solid var(--parchment);border-radius:var(--radius-lg);box-shadow:var(--shadow-sm);">
+  <div class="empty-state">
+    <div class="empty-state-icon">◈</div>
+    <p class="empty-state-text">No events yet — create your first to begin</p>
+    <br>
+    <button class="btn btn-primary" onclick="showAddEvent()">+ New Event</button>
+  </div>
+</div>
+{% endif %}
+{% endblock %}

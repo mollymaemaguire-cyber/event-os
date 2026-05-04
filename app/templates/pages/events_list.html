@@ -1,0 +1,56 @@
+{% extends "base.html" %}
+{% block title %}All Events — Event OS{% endblock %}
+
+{% block content %}
+<div class="page-header">
+  <div class="page-header-row">
+    <div>
+      <p class="page-eyebrow">Portfolio</p>
+      <h1 class="page-title">All Events</h1>
+      <p class="page-subtitle">{{ events|length }} event{% if events|length != 1 %}s{% endif %} total</p>
+      <div class="page-ornament">✦</div>
+    </div>
+    <div style="padding-top:8px">
+      <button class="btn btn-primary" onclick="showAddEvent()">+ New Event</button>
+    </div>
+  </div>
+</div>
+
+<div class="card">
+  {% if events %}
+  <table class="table">
+    <thead>
+      <tr>
+        <th>Event</th>
+        <th>Client</th>
+        <th>Date</th>
+        <th>Budget</th>
+        <th>Status</th>
+        <th></th>
+      </tr>
+    </thead>
+    <tbody>
+      {% for ev in events %}
+      <tr>
+        <td>
+          <a href="/events/{{ ev.id }}" style="color:var(--text);text-decoration:none;font-family:var(--font-display);font-style:italic;font-size:15px;">
+            {{ ev.name }}
+          </a>
+        </td>
+        <td>{{ ev.client_name }}</td>
+        <td><span style="font-size:12px;color:var(--text3)">{{ ev.event_date }}</span></td>
+        <td><span style="font-family:var(--font-display);font-size:15px">${{ "{:,.2f}".format(ev.budget) }}</span></td>
+        <td><span class="badge badge-{{ ev.status }}">{{ ev.status }}</span></td>
+        <td><a href="/events/{{ ev.id }}" class="btn btn-ghost btn-xs">View →</a></td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+  {% else %}
+  <div class="empty-state">
+    <div class="empty-state-icon">◈</div>
+    <p class="empty-state-text">No events yet</p>
+  </div>
+  {% endif %}
+</div>
+{% endblock %}
